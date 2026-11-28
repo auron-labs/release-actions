@@ -1,0 +1,9 @@
+version: 3
+min_age:
+  value: 7
+
+# This repository's own action is pinned to its release tag, which
+# release-please updates; there is no commit to pin to before a release exists.
+ignore_actions:
+  - name: auron-labs/release-actions
+    ref: ".*"

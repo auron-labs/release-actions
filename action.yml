@@ -1,0 +1,52 @@
+name: release-actions
+description: Steps of the release-actions reusable workflow, which calls this action. Use the workflow rather than this action directly.
+author: auron-labs
+
+inputs:
+  command:
+    description: check, plan, set-version or publish.
+    required: true
+  packager:
+    description: mygo or goreleaser.
+    required: false
+  token:
+    description: Token for the GitHub API.
+    required: false
+    default: ${{ github.token }}
+  tag:
+    description: "check: the draft release to verify. publish: the draft release to publish."
+    required: false
+  nightly:
+    description: "plan: build a preview when release-please created no release."
+    required: false
+    default: "false"
+  released:
+    description: "plan: release-please's release_created output."
+    required: false
+  release-tag:
+    description: "plan: release-please's tag_name output."
+    required: false
+  version:
+    description: "set-version: the preview version."
+    required: false
+  version-files:
+    description: "set-version: newline-separated files with x-release-please-version lines."
+    required: false
+  preview:
+    description: "publish: publish as a prerelease that is never latest."
+    required: false
+    default: "false"
+
+outputs:
+  tag:
+    description: "plan: the release tag to build, or empty for none."
+  ref:
+    description: "plan: the commit or tag to check out."
+  version:
+    description: "plan: the preview version, or empty for a release."
+  preview:
+    description: "plan: true for a preview."
+
+runs:
+  using: node24
+  main: dist/index.js

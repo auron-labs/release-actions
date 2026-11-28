@@ -1,0 +1,121 @@
+# release-actions
+
+A reusable GitHub Actions workflow that releases Go projects with [release-please](https://github.com/googleapis/release-please), packaged by [MyGo](https://github.com/egoist/mygo) for desktop apps or [GoReleaser](https://goreleaser.com) for CLIs, with optional preview prereleases of every push.
+
+It works with GitHub [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases): every build uploads to a draft release, and the last job publishes it.
+
+## What it does
+
+On each push to the default branch:
+
+1. release-please updates its release pull request, or creates a draft release and tag when that pull request has been merged.
+2. If it created a release, the packager builds it and uploads to the draft.
+3. Otherwise, with `nightly: true`, the workflow creates a draft prerelease tagged `v<next patch>-nightly.<yyyymmdd>.<run>`, such as `v0.4.1-nightly.20261127.42`, and builds that. The version sorts after the current release and before the next one, and is never marked latest, so installed apps and install scripts stay on stable releases.
+4. Once every build succeeds, it publishes the draft.
+
+Runs queue rather than cancel each other. A failed run leaves its draft behind; re-run the failed jobs to finish it.
+
+## Use it
+
+```yaml
+# .github/workflows/release.yml
+name: release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    uses: auron-labs/release-actions/.github/workflows/release.yml@v0
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    with:
+      packager: mygo # or goreleaser
+      nightly: true
+    secrets: inherit
+```
+
+`secrets: inherit` works only for repositories in the same organization. Elsewhere, pass the secrets you need by name.
+
+### Inputs
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `packager` | required | `mygo` or `goreleaser`. |
+| `nightly` | `false` | Publish a preview prerelease of pushes that create no release. |
+| `setup` | `go` | `go` sets up Go from `go.mod`; `mise` runs `jdx/mise-action` with the project's `mise.toml`. |
+| `version-files` |  | Newline-separated files whose `x-release-please-version` lines get the preview version, such as a Go version constant. `mygo.json` is handled for MyGo. |
+| `sentry-dsn-var` |  | Go variable that MyGo builds link to the `SENTRY_DSN` secret, such as `example.com/app/internal/errreport.dsn`. GoReleaser builds read `SENTRY_DSN` from the environment instead. |
+| `mygo-matrix` | macOS, Windows and Linux, arm64 and amd64 | JSON list of `{name, os, platform}` build rows. |
+| `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
+| `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
+| `goreleaser-version` | `~> v2` | GoReleaser version. |
+
+### Secrets
+
+| Secret | Used by |
+| --- | --- |
+| `MYGO_UPDATER_PRIVATE_KEY` | MyGo, to sign update files. It must match `updates.publicKey` in `mygo.json`. |
+| `SENTRY_DSN` | MyGo through `sentry-dsn-var`; GoReleaser through the environment. |
+| `HOMEBREW_TAP_GITHUB_TOKEN` | GoReleaser, when it publishes a Homebrew formula. |
+
+## Project requirements
+
+All projects:
+
+- `release-please-config.json` with one package at `.`, `"draft": true` and `"force-tag-creation": true`, and `.release-please-manifest.json`. The workflow fails early without the draft settings.
+- Conventional commits on the default branch.
+
+MyGo projects:
+
+- `mygo.json` with `version`, and `updates.github` set to the repository. Have release-please update the version through `extra-files`: `{ "type": "json", "path": "mygo.json", "jsonpath": "$.version" }`.
+- The MyGo CLI pinned as a tool in `go.mod`, so `go tool mygo` runs it.
+
+GoReleaser projects:
+
+- `.goreleaser.yaml` with `release.draft: true` and `release.use_existing_draft: true`. The workflow fails early without them. `release.mode: keep-existing` keeps release-please's notes.
+- `skip_upload: auto` on Homebrew, Scoop and similar publishers, so previews don't reach them.
+
+## Example: a MyGo app with a bundled CLI
+
+```yaml
+with:
+  packager: mygo
+  nightly: true
+  setup: mise
+  version-files: internal/buildinfo/buildinfo.go
+  sentry-dsn-var: example.com/app/internal/errreport.dsn
+  mygo-before-build: mise run build:web
+  mygo-before-platform: >-
+    go build -ldflags "-X example.com/app/internal/errreport.dsn=$SENTRY_DSN" -o "resources/$GOOS-$GOARCH/app-cli$GOEXE" ./cmd/app-cli
+```
+
+## Versioning
+
+Releases of this repository are tagged `vX.Y.Z`, and the major tag (`v0`, then `v1`) moves to each new release. Pin the major tag, or a full commit SHA for strict pinning.
+
+The workflow's steps run this repository's action at the workflow's own release, so a pinned workflow never runs newer step code. Every other action it uses is pinned to a commit SHA.
+
+## Security
+
+Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
+
+## Development
+
+The workflow's steps are a TypeScript action (`action.yml`, `src/`) that checks the project's configuration, plans the build, sets preview versions and publishes drafts. The action runs on Node.js 24; development uses [Bun](https://bun.sh):
+
+```sh
+bun install
+bun run test       # unit tests, with GitHub's API faked over HTTP
+bun run typecheck
+bun run build       # bundles dist/index.js, which the action runs; commit it
+```
+
+CI fails when `dist/` does not match the source, and lints the workflows with actionlint and [zizmor](https://docs.zizmor.sh).
+
+`e2e/` holds a MyGo app and a GoReleaser CLI that release through the workflow from repositories of their own; see [e2e/README.md](e2e/README.md).
+
+Commits follow [conventional commits](https://www.conventionalcommits.org); release-please releases this repository.

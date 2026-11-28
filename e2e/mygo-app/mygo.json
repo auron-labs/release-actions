@@ -1,0 +1,10 @@
+{
+  "name": "Release Actions E2E",
+  "identifier": "com.example.releaseactionse2e",
+  "version": "0.1.0",
+  "out": "build",
+  "updates": {
+    "github": "auron-labs/release-actions-e2e-app",
+    "publicKey": ""
+  }
+}

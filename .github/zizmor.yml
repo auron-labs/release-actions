@@ -1,0 +1,8 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # The workflow runs this repository's action at its own release tag,
+        # which release-please updates and immutable releases lock.
+        auron-labs/release-actions: ref-pin
+        "*": hash-pin

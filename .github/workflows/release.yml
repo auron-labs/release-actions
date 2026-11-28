@@ -1,0 +1,251 @@
+name: release
+
+# Runs release-please on every push to the default branch. When it creates a
+# release, builds it; otherwise, with `nightly`, builds a preview prerelease.
+#
+# Built for GitHub immutable releases: every build uploads to a draft, and the
+# last job publishes it. Each preview gets a tag of its own:
+# v<next patch>-nightly.<yyyymmdd>.<run>, which sorts after the current
+# release and before the next, and never matches a release-please tag.
+#
+# The steps run this repository's action at the version of this workflow;
+# release-please updates the x-release-please-version pins in each release.
+# Release builds use no caches, so a poisoned cache cannot reach a release.
+
+on:
+  workflow_call:
+    inputs:
+      packager:
+        description: mygo or goreleaser.
+        required: true
+        type: string
+      nightly:
+        description: Publish a preview prerelease of pushes that create no release.
+        type: boolean
+        default: false
+      setup:
+        description: "Toolchain setup: go (actions/setup-go from go.mod) or mise (jdx/mise-action)."
+        type: string
+        default: go
+      version-files:
+        description: >-
+          Newline-separated files whose lines marked x-release-please-version get the preview version. mygo.json is handled for mygo.
+        type: string
+        default: ""
+      sentry-dsn-var:
+        description: Go variable linked to the SENTRY_DSN secret with -X, e.g. example.com/app/internal/errreport.dsn.
+        type: string
+        default: ""
+      mygo-matrix:
+        description: JSON list of {name, os, platform} rows for mygo builds.
+        type: string
+        default: >-
+          [{"name":"macOS","os":"macos-latest","platform":"darwin/arm64,darwin/amd64"}, {"name":"Windows","os":"ubuntu-latest","platform":"windows/amd64,windows/arm64"}, {"name":"Linux","os":"ubuntu-latest","platform":"linux/amd64,linux/arm64"}]
+      mygo-before-build:
+        description: >-
+          Command run once before mygo builds. When set, mygo.json's buildCommand is skipped (--skip-build-command).
+        type: string
+        default: ""
+      mygo-before-platform:
+        description: Command run for each target with GOOS, GOARCH and GOEXE set, e.g. to build bundled resources.
+        type: string
+        default: ""
+      goreleaser-version:
+        description: GoReleaser version for goreleaser/goreleaser-action.
+        type: string
+        default: "~> v2"
+    secrets:
+      MYGO_UPDATER_PRIVATE_KEY:
+        required: false
+      SENTRY_DSN:
+        required: false
+      HOMEBREW_TAP_GITHUB_TOKEN:
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false # A cancelled run would leave a half-filled draft.
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: check
+          packager: ${{ inputs.packager }}
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+
+  plan:
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.plan.outputs.ref }}
+      version: ${{ steps.plan.outputs.version }}
+      preview: ${{ steps.plan.outputs.preview }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: plan
+          packager: ${{ inputs.packager }}
+          nightly: ${{ inputs.nightly }}
+          released: ${{ needs.release-please.outputs.release_created }}
+          release-tag: ${{ needs.release-please.outputs.tag_name }}
+
+  mygo:
+    needs: plan
+    if: inputs.packager == 'mygo' && needs.plan.outputs.tag != ''
+    name: mygo (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # MyGo merges and replaces the shared SHA256SUMS asset.
+      matrix:
+        include: ${{ fromJSON(inputs.mygo-matrix) }}
+    env:
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+      - if: needs.plan.outputs.preview == 'true'
+        uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: set-version
+          packager: mygo
+          version: ${{ needs.plan.outputs.version }}
+          version-files: ${{ inputs.version-files }}
+      - uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: check
+          packager: mygo
+          tag: ${{ needs.plan.outputs.tag }}
+      - if: inputs.setup == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: inputs.setup == 'mise'
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+      - name: Install Windows packaging tools
+        if: contains(matrix.platform, 'windows/')
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Before build
+        if: inputs.mygo-before-build != ''
+        shell: bash
+        env:
+          COMMAND: ${{ inputs.mygo-before-build }}
+        run: bash -euo pipefail -c "$COMMAND"
+      - name: Before each platform
+        if: inputs.mygo-before-platform != ''
+        shell: bash
+        env:
+          PLATFORMS: ${{ matrix.platform }}
+          COMMAND: ${{ inputs.mygo-before-platform }}
+        run: |
+          for p in ${PLATFORMS//,/ }; do
+            GOEXE=""; [ "${p%/*}" = windows ] && GOEXE=.exe
+            GOOS="${p%/*}" GOARCH="${p#*/}" GOEXE="$GOEXE" bash -euo pipefail -c "$COMMAND"
+          done
+      - name: Package and upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          DSN_VAR: ${{ inputs.sentry-dsn-var }}
+          SKIP_BUILD_COMMAND: ${{ inputs.mygo-before-build != '' }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          if [ -n "$DSN_VAR" ]; then export MYGO_LDFLAGS="${MYGO_LDFLAGS:+$MYGO_LDFLAGS }-X $DSN_VAR=$SENTRY_DSN"; fi
+          args=(-platform "$PLATFORM" -upload)
+          if [ "$SKIP_BUILD_COMMAND" = true ]; then args=(--skip-build-command "${args[@]}"); fi
+          go tool mygo build "${args[@]}"
+
+  goreleaser:
+    needs: plan
+    if: inputs.packager == 'goreleaser' && needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - if: needs.plan.outputs.preview == 'true'
+        uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: set-version
+          packager: goreleaser
+          version: ${{ needs.plan.outputs.version }}
+          version-files: ${{ inputs.version-files }}
+      - name: Tag the preview locally
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        # GoReleaser takes the version from a tag at HEAD; publishing the release creates the remote tag.
+        run: git tag "$TAG"
+      - uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: check
+          packager: goreleaser
+          tag: ${{ needs.plan.outputs.tag }}
+      - if: inputs.setup == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: inputs.setup == 'mise'
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          cache: false
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: ${{ inputs.goreleaser-version }}
+          # Previews edit tracked version files, which GoReleaser would reject as dirty.
+          args: release --clean ${{ needs.plan.outputs.preview == 'true' && '--skip=validate' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+
+  publish:
+    needs: [plan, mygo, goreleaser]
+    # One packager job is always skipped; publish only when none failed.
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: auron-labs/release-actions@v0.0.0 # x-release-please-version
+        with:
+          command: publish
+          tag: ${{ needs.plan.outputs.tag }}
+          preview: ${{ needs.plan.outputs.preview }}

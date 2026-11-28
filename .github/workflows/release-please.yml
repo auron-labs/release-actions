@@ -1,0 +1,31 @@
+name: release-please
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      # Callers pin the major version, so move its tag to each release. The
+      # floating tag has no release of its own, so immutability does not lock it.
+      # The credentials push the tag; this job uploads no artifacts.
+      - if: steps.release.outputs.release_created == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          ref: ${{ steps.release.outputs.tag_name }}
+      - if: steps.release.outputs.release_created == 'true'
+        env:
+          MAJOR: v${{ steps.release.outputs.major }}
+        run: |
+          git tag -f "$MAJOR"
+          git push -f origin "refs/tags/$MAJOR"
