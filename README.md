@@ -27,7 +27,7 @@ on:
 
 jobs:
   release:
-    uses: auron-labs/release-actions/.github/workflows/release.yml@v0
+    uses: auron-labs/release-actions/.github/workflows/release.yml@v1
     permissions:
       contents: write
       issues: write
@@ -61,6 +61,7 @@ jobs:
 | `MYGO_UPDATER_PRIVATE_KEY` | MyGo, to sign update files. It must match `updates.publicKey` in `mygo.json`. |
 | `SENTRY_DSN` | MyGo through `sentry-dsn-var`; GoReleaser through the environment. |
 | `HOMEBREW_TAP_GITHUB_TOKEN` | GoReleaser, when it publishes a Homebrew formula. |
+| `APP_ID`, `APP_PRIVATE_KEY` | release-please, to act as a GitHub App with contents, issues and pull requests write access. Without them it uses `GITHUB_TOKEN`, and the release pull request does not trigger CI. |
 
 ## Project requirements
 
@@ -95,7 +96,7 @@ with:
 
 ## Versioning
 
-Releases of this repository are tagged `vX.Y.Z`, and the major tag (`v0`, then `v1`) moves to each new release. Pin the major tag, or a full commit SHA for strict pinning.
+Releases of this repository are tagged `vX.Y.Z`, and the major tag (such as `v1`) moves to each new release. Pin the major tag, or a full commit SHA for strict pinning.
 
 The workflow's steps run this repository's action at the workflow's own release, so a pinned workflow never runs newer step code. Every other action it uses is pinned to a commit SHA.
 
