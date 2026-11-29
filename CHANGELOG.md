@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/auron-labs/release-actions/compare/v1.0.0...v1.1.0) (2026-11-29)
+
+
+### Features
+
+* run release-please as a GitHub App when APP_ID is set ([85bdf67](https://github.com/auron-labs/release-actions/commit/85bdf674a165fac86551f6ba009c7f2b564e210c))
+
 ## 1.0.0 (2026-11-29)
 
 
