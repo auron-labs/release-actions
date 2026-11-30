@@ -3,8 +3,8 @@ name: release
 # Runs release-please on every push to the default branch. When it creates a
 # release, builds it; otherwise, with `nightly`, builds a preview prerelease.
 #
-# Built for GitHub immutable releases: every build uploads to a draft, and the
-# last job publishes it. Each preview gets a tag of its own:
+# Built for GitHub immutable releases: every build uploads to a draft, and by
+# default the last job publishes it. Each preview gets a tag of its own:
 # v<next patch>-nightly.<yyyymmdd>.<run>, which sorts after the current
 # release and before the next, and never matches a release-please tag.
 #
@@ -23,6 +23,10 @@ on:
         description: Publish a preview prerelease of pushes that create no release.
         type: boolean
         default: false
+      publish:
+        description: Publish the release after the builds. When false, the caller can add files to the draft and publish it.
+        type: boolean
+        default: true
       setup:
         description: "Toolchain setup: go (actions/setup-go from go.mod) or mise (jdx/mise-action)."
         type: string
@@ -65,6 +69,19 @@ on:
         required: false
       APP_PRIVATE_KEY:
         required: false
+    outputs:
+      tag:
+        description: The release tag to build, or empty when there is nothing to build.
+        value: ${{ jobs.plan.outputs.tag }}
+      ref:
+        description: The tag or commit to check out.
+        value: ${{ jobs.plan.outputs.ref }}
+      version:
+        description: The preview version, or empty for a stable release.
+        value: ${{ jobs.plan.outputs.version }}
+      preview:
+        description: true when the release is a preview.
+        value: ${{ jobs.plan.outputs.preview }}
 
 permissions: {}
 
@@ -258,7 +275,7 @@ jobs:
     needs: [plan, mygo, goreleaser]
     # One packager job is always skipped; publish only when none failed.
     if: >-
-      always() && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      always() && inputs.publish && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: write

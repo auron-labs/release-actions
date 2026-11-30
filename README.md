@@ -11,7 +11,7 @@ On each push to the default branch:
 1. release-please updates its release pull request, or creates a draft release and tag when that pull request has been merged.
 2. If it created a release, the packager builds it and uploads to the draft.
 3. Otherwise, with `nightly: true`, the workflow creates a draft prerelease tagged `v<next patch>-nightly.<yyyymmdd>.<run>`, such as `v0.4.1-nightly.20261127.42`, and builds that. The version sorts after the current release and before the next one, and is never marked latest, so installed apps and install scripts stay on stable releases.
-4. Once every build succeeds, it publishes the draft.
+4. Once every build succeeds, it publishes the draft, unless `publish` is `false`.
 
 Runs queue rather than cancel each other. A failed run leaves its draft behind; re-run the failed jobs to finish it.
 
@@ -46,6 +46,7 @@ jobs:
 | --- | --- | --- |
 | `packager` | required | `mygo` or `goreleaser`. |
 | `nightly` | `false` | Publish a preview prerelease of pushes that create no release. |
+| `publish` | `true` | Publish the release after the builds. Set to `false` to add files to the draft from later jobs and publish it yourself. |
 | `setup` | `go` | `go` sets up Go from `go.mod`; `mise` runs `jdx/mise-action` with the project's `mise.toml`. |
 | `version-files` |  | Newline-separated files whose `x-release-please-version` lines get the preview version, such as a Go version constant. `mygo.json` is handled for MyGo. |
 | `sentry-dsn-var` |  | Go variable that MyGo builds link to the `SENTRY_DSN` secret, such as `example.com/app/internal/errreport.dsn`. GoReleaser builds read `SENTRY_DSN` from the environment instead. |
@@ -53,6 +54,17 @@ jobs:
 | `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
+
+### Outputs
+
+The workflow exposes the build plan to later jobs in the caller workflow:
+
+| Output | Meaning |
+| --- | --- |
+| `tag` | The release tag being built, or empty when there is nothing to build. |
+| `ref` | The ref to check out: the tag for a stable release, or the commit SHA for a preview. Empty when there is nothing to build. |
+| `version` | The preview version. Empty for a stable release and when there is nothing to build. |
+| `preview` | `true` for a preview, `false` for a stable release, and empty when there is nothing to build. |
 
 ### Secrets
 
@@ -62,6 +74,55 @@ jobs:
 | `SENTRY_DSN` | MyGo through `sentry-dsn-var`; GoReleaser through the environment. |
 | `HOMEBREW_TAP_GITHUB_TOKEN` | GoReleaser, when it publishes a Homebrew formula. |
 | `APP_ID`, `APP_PRIVATE_KEY` | release-please, to act as a GitHub App with contents, issues and pull requests write access. Without them it uses `GITHUB_TOKEN`, and the release pull request does not trigger CI. |
+
+## Adding files to the release
+
+The packagers upload to a draft because immutable releases cannot change after publication. To add files they do not build, set `publish: false`, upload the files from jobs that depend on the release, then publish the draft. With `publish: false` the caller owns final publication: if the final publish job does not run, the release remains an unpublished draft.
+
+```yaml
+jobs:
+  release:
+    uses: auron-labs/release-actions/.github/workflows/release.yml@v1
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    with:
+      packager: mygo
+      publish: false
+    secrets: inherit
+
+  extension:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.ref }}
+          persist-credentials: false
+      - run: ./build-extension
+      - name: Upload extension archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.zip
+
+  publish:
+    needs: [release, extension]
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: auron-labs/release-actions@v1
+        with:
+          command: publish
+          tag: ${{ needs.release.outputs.tag }}
+          preview: ${{ needs.release.outputs.preview }}
+```
 
 ## Project requirements
 
