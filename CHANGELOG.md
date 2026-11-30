@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/auron-labs/release-actions/compare/v1.3.0...v1.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* ship the built action bundle in dist ([216a422](https://github.com/auron-labs/release-actions/commit/216a4223230532a70bdee9a1eda79ec24f0bcdbb))
+* ship the built action bundle in dist ([5c02ae9](https://github.com/auron-labs/release-actions/commit/5c02ae98e29e0157d4f761af670c3aa8fe66bc65))
+
 ## [1.3.0](https://github.com/auron-labs/release-actions/compare/v1.2.0...v1.3.0) (2026-11-30)
 
 
