@@ -47,6 +47,7 @@ jobs:
 | `packager` | required | `mygo` or `goreleaser`. |
 | `nightly` | `false` | Publish a preview prerelease of pushes that create no release. |
 | `publish` | `true` | Publish the release after the builds. Set to `false` to add files to the draft from later jobs and publish it yourself. |
+| `runs-on` | `ubuntu-latest` | Runner label for every job except the MyGo matrix; set each matrix row's `os` in `mygo-matrix`. |
 | `setup` | `go` | `go` sets up Go from `go.mod`; `mise` runs `jdx/mise-action` with the project's `mise.toml`. |
 | `version-files` |  | Newline-separated files whose `x-release-please-version` lines get the preview version, such as a Go version constant. `mygo.json` is handled for MyGo. |
 | `sentry-dsn-var` |  | Go variable that MyGo builds link to the `SENTRY_DSN` secret, such as `example.com/app/internal/errreport.dsn`. GoReleaser builds read `SENTRY_DSN` from the environment instead. |

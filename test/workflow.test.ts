@@ -10,9 +10,7 @@ interface Workflow {
       outputs: Record<string, { value?: string }>;
     };
   };
-  jobs: {
-    publish: { if?: string };
-  };
+  jobs: Record<string, { if?: string; "runs-on"?: string }>;
 }
 
 const workflow: Workflow = parse(
@@ -50,5 +48,20 @@ describe("release workflow contract", () => {
     expect(workflow.jobs.publish.if).toBe(
       "always() && inputs.publish && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"
     );
+  });
+});
+
+describe("runner selection", () => {
+  it("lets callers choose the runner of every non-matrix job", () => {
+    expect(call.inputs["runs-on"]).toEqual(
+      expect.objectContaining({ type: "string", default: "ubuntu-latest" })
+    );
+
+    const runners = Object.entries(workflow.jobs).map(([name, job]) => [
+      name,
+      job["runs-on"],
+    ]);
+
+    expect(runners.filter(([, r]) => r === "ubuntu-latest")).toEqual([]);
   });
 });

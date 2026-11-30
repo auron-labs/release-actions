@@ -27,6 +27,10 @@ on:
         description: Publish the release after the builds. When false, the caller can add files to the draft and publish it.
         type: boolean
         default: true
+      runs-on:
+        description: Runner label for every job except the mygo matrix, whose rows set their own os.
+        type: string
+        default: ubuntu-latest
       setup:
         description: "Toolchain setup: go (actions/setup-go from go.mod) or mise (jdx/mise-action)."
         type: string
@@ -91,7 +95,7 @@ concurrency:
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: write
       issues: write
@@ -127,7 +131,7 @@ jobs:
 
   plan:
     needs: release-please
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: write
     outputs:
@@ -225,7 +229,7 @@ jobs:
   goreleaser:
     needs: plan
     if: inputs.packager == 'goreleaser' && needs.plan.outputs.tag != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: write
     steps:
@@ -276,7 +280,7 @@ jobs:
     # One packager job is always skipped; publish only when none failed.
     if: >-
       always() && inputs.publish && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     permissions:
       contents: write
     steps:
