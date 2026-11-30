@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/auron-labs/release-actions/compare/v1.2.0...v1.3.0) (2026-11-30)
+
+
+### Features
+
+* let callers select the runner for release workflow jobs ([8c69d14](https://github.com/auron-labs/release-actions/commit/8c69d1438419bf91b4f0ed647fcb7cd2c4163056))
+
 ## [1.2.0](https://github.com/auron-labs/release-actions/compare/v1.1.0...v1.2.0) (2026-11-30)
 
 
