@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/auron-labs/release-actions/compare/v1.1.0...v1.2.0) (2026-11-30)
+
+
+### Features
+
+* expose release plan outputs and defer publishing ([0e89de5](https://github.com/auron-labs/release-actions/commit/0e89de54bb4280e128db179487cf29e1ea07c18b))
+
 ## [1.1.0](https://github.com/auron-labs/release-actions/compare/v1.0.0...v1.1.0) (2026-11-29)
 
 
