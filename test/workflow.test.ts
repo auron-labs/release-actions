@@ -45,7 +45,7 @@ describe("release workflow contract", () => {
   });
 
   it("uses the boolean publish input in the publish job condition", () => {
-    expect(workflow.jobs.publish.if).toBe(
+    expect(workflow.jobs.publish?.if).toBe(
       "always() && inputs.publish && needs.plan.result == 'success' && needs.plan.outputs.tag != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')"
     );
   });
