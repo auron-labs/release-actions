@@ -1,1 +1,4 @@
 node_modules/
+
+# Overrides a global /dist ignore: the action runs the committed bundle.
+!/dist/
