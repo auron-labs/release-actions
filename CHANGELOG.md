@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/auron-labs/release-actions/compare/v1.3.1...v1.4.0) (2026-12-02)
+
+
+### Features
+
+* accept a PAT for release-please authentication ([7fd9ff9](https://github.com/auron-labs/release-actions/commit/7fd9ff9a870bf0efc224e3faa6efbf96e774cb1c))
+
 ## [1.3.1](https://github.com/auron-labs/release-actions/compare/v1.3.0...v1.3.1) (2026-11-30)
 
 
