@@ -73,6 +73,8 @@ on:
         required: false
       APP_PRIVATE_KEY:
         required: false
+      RELEASE_PLEASE_PAT:
+        required: false
     outputs:
       tag:
         description: The release tag to build, or empty when there is nothing to build.
@@ -104,8 +106,21 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     env:
+      HAS_PAT: ${{ secrets.RELEASE_PLEASE_PAT != '' }}
+      HAS_ANY_APP: ${{ secrets.APP_ID != '' || secrets.APP_PRIVATE_KEY != '' }}
       HAS_APP: ${{ secrets.APP_ID != '' && secrets.APP_PRIVATE_KEY != '' }}
     steps:
+      - name: Validate release-please authentication
+        shell: bash
+        run: |
+          if [ "$HAS_PAT" = true ] && [ "$HAS_ANY_APP" = true ]; then
+            echo "::error::Pass either RELEASE_PLEASE_PAT or APP_ID/APP_PRIVATE_KEY, not both. If secrets are inherited, pass only one authentication mode explicitly."
+            exit 1
+          fi
+          if [ "$HAS_ANY_APP" = true ] && [ "$HAS_APP" != true ]; then
+            echo "::error::Pass APP_ID and APP_PRIVATE_KEY together, or pass neither."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -114,7 +129,8 @@ jobs:
           command: check
           packager: ${{ inputs.packager }}
       # Pull requests opened with GITHUB_TOKEN don't trigger workflows, so the
-      # release PR runs CI only when release-please acts as a GitHub App.
+      # release PR runs CI only when release-please acts as a GitHub App or
+      # uses a PAT.
       - id: app-token
         if: env.HAS_APP == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -127,7 +143,7 @@ jobs:
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ steps.app-token.outputs.token || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELEASE_PLEASE_PAT || github.token }}
 
   plan:
     needs: release-please

@@ -74,7 +74,23 @@ The workflow exposes the build plan to later jobs in the caller workflow:
 | `MYGO_UPDATER_PRIVATE_KEY` | MyGo, to sign update files. It must match `updates.publicKey` in `mygo.json`. |
 | `SENTRY_DSN` | MyGo through `sentry-dsn-var`; GoReleaser through the environment. |
 | `HOMEBREW_TAP_GITHUB_TOKEN` | GoReleaser, when it publishes a Homebrew formula. |
-| `APP_ID`, `APP_PRIVATE_KEY` | release-please, to act as a GitHub App with contents, issues and pull requests write access. Without them it uses `GITHUB_TOKEN`, and the release pull request does not trigger CI. |
+| `APP_ID`, `APP_PRIVATE_KEY` | release-please, to act as a GitHub App with contents, issues and pull requests write access. |
+| `RELEASE_PLEASE_PAT` | release-please, as an alternative to app credentials. |
+
+#### release-please authentication
+
+Use either a GitHub App or a personal access token for release-please, or neither. A GitHub App is preferred because its installation tokens are short-lived and narrowly scoped. Passing `RELEASE_PLEASE_PAT` with either app secret, or passing only one of `APP_ID` and `APP_PRIVATE_KEY`, fails before release-please runs.
+
+With neither credential, release-please uses `GITHUB_TOKEN`. That still manages releases, but pull requests opened with `GITHUB_TOKEN` do not trigger workflows, so CI does not run on the release pull request.
+
+A PAT is user-bound and usually longer-lived, so use a fine-grained PAT limited to the release repository, with contents, issues and pull requests read/write access. It also needs workflows read/write access if release-please updates files under `.github/workflows`. Store it as `RELEASE_PLEASE_PAT`, or map an existing secret:
+
+```yaml
+secrets:
+  RELEASE_PLEASE_PAT: ${{ secrets.PAT }}
+```
+
+When organization secrets include both authentication modes, do not use `secrets: inherit`; pass only the secrets for the mode you want.
 
 ## Adding files to the release
 

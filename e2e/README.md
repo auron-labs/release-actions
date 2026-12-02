@@ -13,7 +13,11 @@ Both run with `nightly: true`, so every push publishes a preview, and merging th
 
 1. Create the repository, and push the directory's contents as its root on `main`.
 2. In **Settings → General → Releases**, turn on immutable releases.
-3. Install the GitHub App on the repository and add its `APP_ID` and `APP_PRIVATE_KEY` secrets, so release-please opens its release pull request as the app and CI runs on it.
+3. Choose one release-please authentication mode, so the release pull request triggers CI:
+   - Preferred: install the GitHub App on the repository and add its `APP_ID` and `APP_PRIVATE_KEY` secrets.
+   - Alternatively, add a fine-grained PAT scoped to the repository as `RELEASE_PLEASE_PAT`, with contents, issues and pull requests write access (and workflows write access if release-please edits workflow files).
+
+   Do not configure both modes; the workflow rejects conflicting credentials. To cover both modes, set up one fixture repository with the app and the other with a PAT.
 
 For `mygo-app`, also:
 
