@@ -3,8 +3,8 @@ name: release
 # Runs release-please on every push to the default branch. When it creates a
 # release, builds it; otherwise, with `nightly`, builds a preview prerelease.
 #
-# Built for GitHub immutable releases: every build uploads to a draft, and by
-# default the last job publishes it. Each preview gets a tag of its own:
+# Built for GitHub immutable releases: every build uploads to a draft, which is
+# published by default once they all succeed. Each preview gets a tag of its own:
 # v<next patch>-nightly.<yyyymmdd>.<run>, which sorts after the current
 # release and before the next, and never matches a release-please tag.
 #
@@ -62,6 +62,10 @@ on:
         description: GoReleaser version for goreleaser/goreleaser-action.
         type: string
         default: "~> v2"
+      homebrew-tap:
+        description: Tap repository, as owner/homebrew-tap, that gets the Homebrew cask of each published mygo release.
+        type: string
+        default: ""
     secrets:
       MYGO_UPDATER_PRIVATE_KEY:
         required: false
@@ -305,3 +309,19 @@ jobs:
           command: publish
           tag: ${{ needs.plan.outputs.tag }}
           preview: ${{ needs.plan.outputs.preview }}
+
+  homebrew:
+    needs: [plan, publish]
+    # The default success() would skip this job, as one packager job is always skipped.
+    if: >-
+      !cancelled() && inputs.homebrew-tap != '' && inputs.packager == 'mygo' && needs.publish.result == 'success' && needs.plan.outputs.preview != 'true'
+    runs-on: ${{ inputs.runs-on }}
+    permissions:
+      contents: read
+    steps:
+      - uses: auron-labs/release-actions@v1.4.0 # x-release-please-version
+        with:
+          command: homebrew
+          tag: ${{ needs.plan.outputs.tag }}
+          homebrew-tap: ${{ inputs.homebrew-tap }}
+          tap-token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}

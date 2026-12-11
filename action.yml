@@ -4,7 +4,7 @@ author: auron-labs
 
 inputs:
   command:
-    description: check, plan, set-version or publish.
+    description: check, plan, set-version, publish or homebrew.
     required: true
   packager:
     description: mygo or goreleaser.
@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   tag:
-    description: "check: the draft release to verify. publish: the draft release to publish."
+    description: "check: the draft release to verify. publish: the draft release to publish. homebrew: the published release with the casks."
     required: false
   nightly:
     description: "plan: build a preview when release-please created no release."
@@ -36,6 +36,12 @@ inputs:
     description: "publish: publish as a prerelease that is never latest."
     required: false
     default: "false"
+  homebrew-tap:
+    description: "homebrew: the tap repository, as owner/homebrew-tap."
+    required: false
+  tap-token:
+    description: "homebrew: token that can write the tap's contents."
+    required: false
 
 outputs:
   tag:

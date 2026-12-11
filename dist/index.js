@@ -12400,7 +12400,7 @@ var require_response = __commonJS({
     var assert = __require("node:assert");
     var { types } = __require("node:util");
     var textEncoder = new TextEncoder("utf-8");
-    var Response = class _Response {
+    var Response2 = class _Response {
       // Creates network error Response.
       static error() {
         const responseObject = fromInnerResponse(makeNetworkError(), "immutable");
@@ -12543,8 +12543,8 @@ var require_response = __commonJS({
         return `Response ${nodeUtil.formatWithOptions(options, properties)}`;
       }
     };
-    mixinBody(Response);
-    Object.defineProperties(Response.prototype, {
+    mixinBody(Response2);
+    Object.defineProperties(Response2.prototype, {
       type: kEnumerableProperty,
       url: kEnumerableProperty,
       status: kEnumerableProperty,
@@ -12560,7 +12560,7 @@ var require_response = __commonJS({
         configurable: true
       }
     });
-    Object.defineProperties(Response, {
+    Object.defineProperties(Response2, {
       json: kEnumerableProperty,
       redirect: kEnumerableProperty,
       error: kEnumerableProperty
@@ -12693,7 +12693,7 @@ var require_response = __commonJS({
       }
     }
     function fromInnerResponse(innerResponse, guard) {
-      const response = new Response(kConstruct);
+      const response = new Response2(kConstruct);
       response[kState] = innerResponse;
       response[kHeaders] = new Headers2(kConstruct);
       setHeadersList(response[kHeaders], innerResponse.headersList);
@@ -12761,7 +12761,7 @@ var require_response = __commonJS({
       makeResponse,
       makeAppropriateNetworkError,
       filterResponse,
-      Response,
+      Response: Response2,
       cloneResponse,
       fromInnerResponse
     };
@@ -15431,7 +15431,7 @@ var require_cache = __commonJS({
     var { urlEquals, getFieldValues } = require_util5();
     var { kEnumerableProperty, isDisturbed } = require_util();
     var { webidl } = require_webidl();
-    var { Response, cloneResponse, fromInnerResponse } = require_response();
+    var { Response: Response2, cloneResponse, fromInnerResponse } = require_response();
     var { Request, fromInnerRequest } = require_request2();
     var { kState } = require_symbols2();
     var { fetching } = require_fetch();
@@ -15958,7 +15958,7 @@ var require_cache = __commonJS({
         converter: webidl.converters.DOMString
       }
     ]);
-    webidl.converters.Response = webidl.interfaceConverter(Response);
+    webidl.converters.Response = webidl.interfaceConverter(Response2);
     webidl.converters["sequence<RequestInfo>"] = webidl.sequenceConverter(
       webidl.converters.RequestInfo
     );
@@ -21566,12 +21566,12 @@ var require_log = __commonJS({
       if (logLevel === "debug")
         console.log(...messages);
     }
-    function warn(logLevel, warning) {
+    function warn(logLevel, warning2) {
       if (logLevel === "debug" || logLevel === "warn") {
         if (typeof node_process.emitWarning === "function")
-          node_process.emitWarning(warning);
+          node_process.emitWarning(warning2);
         else
-          console.warn(warning);
+          console.warn(warning2);
       }
     }
     exports.debug = debug2;
@@ -25041,9 +25041,9 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code, message, warning) => {
+        this.onError = (source, code, message, warning2) => {
           const pos = getErrorPos(source);
-          if (warning)
+          if (warning2)
             this.warnings.push(new errors.YAMLWarning(pos, code, message));
           else
             this.errors.push(new errors.YAMLParseError(pos, code, message));
@@ -25116,10 +25116,10 @@ ${cb}` : comment;
           console.dir(token, { depth: null });
         switch (token.type) {
           case "directive":
-            this.directives.add(token.source, (offset, message, warning) => {
+            this.directives.add(token.source, (offset, message, warning2) => {
               const pos = getErrorPos(token);
               pos[0] += offset;
-              this.onError(pos, "BAD_DIRECTIVE", message, warning);
+              this.onError(pos, "BAD_DIRECTIVE", message, warning2);
             });
             this.prelude.push(token.source);
             this.atDirectives = true;
@@ -27161,7 +27161,7 @@ var require_public_api = __commonJS({
       const doc = parseDocument(src, options);
       if (!doc)
         return null;
-      doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
+      doc.warnings.forEach((warning2) => log.warn(doc.options.logLevel, warning2));
       if (doc.errors.length > 0) {
         if (doc.options.logLevel !== "silent")
           throw doc.errors[0];
@@ -27759,6 +27759,9 @@ function setFailed(message) {
 }
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 function notice(message, properties = {}) {
   issueCommand("notice", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
@@ -32023,6 +32026,75 @@ function parseJSON(file, text) {
   }
 }
 
+// src/homebrew.ts
+var isNotFound = (error2) => error2 instanceof Error && "status" in error2 && error2.status === 404;
+async function fileInTap(octokit2, tap, path) {
+  try {
+    const { data } = await octokit2.rest.repos.getContent({ ...tap, path });
+    if (Array.isArray(data) || data.type !== "file") {
+      throw new Error(`${path} is not a file.`);
+    }
+    return { sha: data.sha, content: Buffer.from(data.content, "base64") };
+  } catch (error2) {
+    if (isNotFound(error2)) {
+      return void 0;
+    }
+    throw error2;
+  }
+}
+async function commitCasks(octokit2, tapOctokit, repo, tapName, tag) {
+  const [owner, name, ...rest] = tapName.split("/");
+  if (!owner || !name || rest.length > 0) {
+    throw new Error(`homebrew-tap must be owner/repository, not "${tapName}"`);
+  }
+  const tap = { owner, repo: name };
+  const { data: release } = await octokit2.rest.repos.getReleaseByTag({
+    ...repo,
+    tag
+  });
+  if (release.prerelease) {
+    info(`${tag} is a prerelease; leaving ${tapName} as it is.`);
+    return;
+  }
+  const casks = release.assets.filter((asset) => asset.name.endsWith(".rb"));
+  if (casks.length === 0) {
+    warning(
+      `${tag} has no Homebrew cask. Set macos.homebrew in mygo.json to build one.`
+    );
+    return;
+  }
+  for (const cask of casks) {
+    const { data } = await octokit2.rest.repos.getReleaseAsset({
+      ...repo,
+      asset_id: cask.id,
+      headers: { accept: "application/octet-stream" }
+    });
+    const body = new Response(data);
+    const content = Buffer.from(await body.arrayBuffer());
+    const path = `Casks/${cask.name}`;
+    try {
+      const existing = await fileInTap(tapOctokit, tap, path);
+      if (existing?.content.equals(content)) {
+        info(`${tapName} already has the ${path} of ${tag}.`);
+        continue;
+      }
+      await tapOctokit.rest.repos.createOrUpdateFileContents({
+        ...tap,
+        path,
+        message: `${cask.name.slice(0, -".rb".length)}: ${tag}`,
+        content: content.toString("base64"),
+        sha: existing?.sha
+      });
+    } catch (error2) {
+      const reason = error2 instanceof Error ? error2.message : String(error2);
+      throw new Error(`Committing ${path} to ${tapName} failed: ${reason}`, {
+        cause: error2
+      });
+    }
+    notice(`Committed ${path} to ${tapName}.`);
+  }
+}
+
 // src/releases.ts
 async function releasesWithTag(octokit2, repo, tag) {
   const found = [];
@@ -32222,11 +32294,21 @@ async function publishRelease() {
   );
   notice(`Published ${url}`);
 }
+async function homebrew() {
+  await commitCasks(
+    octokit(),
+    getOctokit(getInput("tap-token", { required: true })),
+    context2.repo,
+    getInput("homebrew-tap", { required: true }),
+    getInput("tag", { required: true })
+  );
+}
 var commands = {
   check,
   plan,
   "set-version": setVersion,
-  publish: publishRelease
+  publish: publishRelease,
+  homebrew
 };
 try {
   const command = getInput("command", { required: true });
