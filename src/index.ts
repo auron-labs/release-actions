@@ -14,6 +14,7 @@ import {
   parsePackager,
 } from "./config.js";
 import type { Packager } from "./config.js";
+import { commitCasks } from "./homebrew.js";
 import {
   draftWithTag,
   ensurePreviewDraft,
@@ -166,11 +167,22 @@ async function publishRelease(): Promise<void> {
   core.notice(`Published ${url}`);
 }
 
+async function homebrew(): Promise<void> {
+  await commitCasks(
+    octokit(),
+    getOctokit(core.getInput("tap-token", { required: true })),
+    context.repo,
+    core.getInput("homebrew-tap", { required: true }),
+    core.getInput("tag", { required: true })
+  );
+}
+
 const commands: Record<string, () => void | Promise<void>> = {
   check,
   plan,
   "set-version": setVersion,
   publish: publishRelease,
+  homebrew,
 };
 
 try {

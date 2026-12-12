@@ -2,7 +2,7 @@
 
 A reusable GitHub Actions workflow that releases Go projects with [release-please](https://github.com/googleapis/release-please), packaged by [MyGo](https://github.com/egoist/mygo) for desktop apps or [GoReleaser](https://goreleaser.com) for CLIs, with optional preview prereleases of every push.
 
-It works with GitHub [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases): every build uploads to a draft release, and the last job publishes it.
+It works with GitHub [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases): every build uploads to a draft release, which is published once they all succeed.
 
 ## What it does
 
@@ -12,6 +12,7 @@ On each push to the default branch:
 2. If it created a release, the packager builds it and uploads to the draft.
 3. Otherwise, with `nightly: true`, the workflow creates a draft prerelease tagged `v<next patch>-nightly.<yyyymmdd>.<run>`, such as `v0.4.1-nightly.20261127.42`, and builds that. The version sorts after the current release and before the next one, and is never marked latest, so installed apps and install scripts stay on stable releases.
 4. Once every build succeeds, it publishes the draft, unless `publish` is `false`.
+5. With `homebrew-tap`, it commits the Homebrew cask of a published MyGo release to your tap.
 
 Runs queue rather than cancel each other. A failed run leaves its draft behind; re-run the failed jobs to finish it.
 
@@ -55,6 +56,7 @@ jobs:
 | `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
+| `homebrew-tap` |  | Tap repository, as `owner/homebrew-tap`, for the [Homebrew cask](#homebrew-casks-for-mygo-apps) of MyGo releases. |
 
 ### Outputs
 
@@ -73,7 +75,7 @@ The workflow exposes the build plan to later jobs in the caller workflow:
 | --- | --- |
 | `MYGO_UPDATER_PRIVATE_KEY` | MyGo, to sign update files. It must match `updates.publicKey` in `mygo.json`. |
 | `SENTRY_DSN` | MyGo through `sentry-dsn-var`; GoReleaser through the environment. |
-| `HOMEBREW_TAP_GITHUB_TOKEN` | GoReleaser, when it publishes a Homebrew formula. |
+| `HOMEBREW_TAP_GITHUB_TOKEN` | A token that can write the tap's contents: GoReleaser, when it publishes a Homebrew formula, and MyGo with `homebrew-tap`. |
 | `APP_ID`, `APP_PRIVATE_KEY` | release-please, to act as a GitHub App with contents, issues and pull requests write access. |
 | `RELEASE_PLEASE_PAT` | release-please, as an alternative to app credentials. |
 
@@ -91,6 +93,24 @@ secrets:
 ```
 
 When organization secrets include both authentication modes, do not use `secrets: inherit`; pass only the secrets for the mode you want.
+
+## Homebrew casks for MyGo apps
+
+MyGo builds a [cask](https://docs.brew.sh/Cask-Cookbook) of a macOS app and uploads it with the disk images. This workflow commits it to `Casks/` in your tap once the release is published. Previews and other prereleases leave the tap as it is.
+
+1. Use MyGo from `github.com/auron-labs/mygo` 0.15.0 or later.
+2. Set `macos.homebrew` in `mygo.json`, and keep `dmg` in `macos.formats`.
+3. Pass `homebrew-tap`, and the `HOMEBREW_TAP_GITHUB_TOKEN` secret.
+
+```yaml
+with:
+  packager: mygo
+  homebrew-tap: acme/homebrew-tap
+secrets:
+  HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+```
+
+Build both macOS architectures in one `mygo-matrix` row, as the default does, or the cask covers only one of them. The `homebrew.yml` workflow that MyGo generates is not needed: publishing with `GITHUB_TOKEN` does not trigger it.
 
 ## Adding files to the release
 
@@ -141,6 +161,24 @@ jobs:
           preview: ${{ needs.release.outputs.preview }}
 ```
 
+The workflow commits a Homebrew cask only when it publishes the release itself. With `publish: false`, add a job that does so after yours:
+
+```yaml
+homebrew:
+  needs: [release, publish]
+  if: needs.release.outputs.preview == 'false'
+  runs-on: ubuntu-latest
+  permissions:
+    contents: read
+  steps:
+    - uses: auron-labs/release-actions@v1
+      with:
+        command: homebrew
+        tag: ${{ needs.release.outputs.tag }}
+        homebrew-tap: acme/homebrew-tap
+        tap-token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+```
+
 ## Project requirements
 
 All projects:
@@ -184,7 +222,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Development
 
-The workflow's steps are a TypeScript action (`action.yml`, `src/`) that checks the project's configuration, plans the build, sets preview versions and publishes drafts. The action runs on Node.js 24; development uses [Bun](https://bun.sh):
+The workflow's steps are a TypeScript action (`action.yml`, `src/`) that checks the project's configuration, plans the build, sets preview versions, publishes drafts and commits Homebrew casks. The action runs on Node.js 24; development uses [Bun](https://bun.sh):
 
 ```sh
 bun install
