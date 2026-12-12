@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0](https://github.com/auron-labs/release-actions/compare/v1.4.0...v1.5.0) (2026-12-12)
+
+
+### Features
+
+* commit the Homebrew casks of mygo releases to a tap ([1925cb0](https://github.com/auron-labs/release-actions/commit/1925cb089798b819ea2d103070de38069129e148))
+* commit the Homebrew casks of mygo releases to a tap ([b4438c4](https://github.com/auron-labs/release-actions/commit/b4438c46864cf921143b91af5a99df9aac00a115))
+
 ## [1.4.0](https://github.com/auron-labs/release-actions/compare/v1.3.1...v1.4.0) (2026-12-02)
 
 
