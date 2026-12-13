@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/auron-labs/release-actions/compare/v1.5.0...v1.6.0) (2026-12-13)
+
+
+### Features
+
+* **release:** enable caches and add bun, node, rust packaging ([2e350fe](https://github.com/auron-labs/release-actions/commit/2e350fea3e7e38b6e33438e82daa060eb4c3ed48))
+
 ## [1.5.0](https://github.com/auron-labs/release-actions/compare/v1.4.0...v1.5.0) (2026-12-12)
 
 
