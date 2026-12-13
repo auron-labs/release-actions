@@ -10,7 +10,6 @@ name: release
 #
 # The steps run this repository's action at the version of this workflow;
 # release-please updates the x-release-please-version pins in each release.
-# Release builds use no caches, so a poisoned cache cannot reach a release.
 
 on:
   workflow_call:
@@ -32,7 +31,7 @@ on:
         type: string
         default: ubuntu-latest
       setup:
-        description: "Toolchain setup: go (actions/setup-go from go.mod) or mise (jdx/mise-action)."
+        description: "Toolchain setup: go from go.mod, mise from mise.toml, or bun and node from package.json for GoReleaser."
         type: string
         default: go
       version-files:
@@ -207,11 +206,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: false
+          cache-dependency-path: |
+            go.mod
+            go.sum
       - if: inputs.setup == 'mise'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          cache: false
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Install Windows packaging tools
         if: contains(matrix.platform, 'windows/')
         run: sudo apt-get update && sudo apt-get install -y nsis
@@ -267,6 +266,7 @@ jobs:
           version-files: ${{ inputs.version-files }}
       - name: Tag the preview locally
         if: needs.plan.outputs.preview == 'true'
+        shell: bash
         env:
           TAG: ${{ needs.plan.outputs.tag }}
         # GoReleaser takes the version from a tag at HEAD; publishing the release creates the remote tag.
@@ -276,15 +276,39 @@ jobs:
           command: check
           packager: goreleaser
           tag: ${{ needs.plan.outputs.tag }}
+      # Release caching relies on GitHub's trigger-based cache access defaults.
       - if: inputs.setup == 'go'
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 # zizmor: ignore[cache-poisoning]
         with:
           go-version-file: go.mod
-          cache: false
+          cache-dependency-path: |
+            go.mod
+            go.sum
       - if: inputs.setup == 'mise'
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0 # zizmor: ignore[cache-poisoning]
+      - name: Cache Cargo downloads
+        if: inputs.setup == 'mise' && hashFiles('Cargo.lock') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
-          cache: false
+          path: ${{ env.CARGO_HOME || '~/.cargo' }}/registry/cache
+          key: release-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+      - id: bun
+        if: inputs.setup == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0 # zizmor: ignore[cache-poisoning]
+        with:
+          bun-version-file: package.json
+      - name: Cache Bun packages
+        if: inputs.setup == 'bun' && hashFiles('bun.lock', 'bun.lockb') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ~/.bun/install/cache
+          key: release-bun-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.bun-version }}-${{ hashFiles('bun.lock', 'bun.lockb') }}
+      - if: inputs.setup == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 # zizmor: ignore[cache-poisoning]
+        with:
+          node-version-file: package.json
+          cache: ${{ hashFiles('package-lock.json', 'npm-shrinkwrap.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: ${{ inputs.goreleaser-version }}

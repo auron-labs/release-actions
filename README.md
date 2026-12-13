@@ -1,6 +1,6 @@
 # release-actions
 
-A reusable GitHub Actions workflow that releases Go projects with [release-please](https://github.com/googleapis/release-please), packaged by [MyGo](https://github.com/egoist/mygo) for desktop apps or [GoReleaser](https://goreleaser.com) for CLIs, with optional preview prereleases of every push.
+A reusable GitHub Actions workflow that releases projects with [release-please](https://github.com/googleapis/release-please). Use [MyGo](https://github.com/egoist/mygo) for Go desktop apps or [GoReleaser](https://goreleaser.com) for Go, Bun, Node.js, and Rust CLIs. The workflow can also publish preview prereleases.
 
 It works with GitHub [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases): every build uploads to a draft release, which is published once they all succeed.
 
@@ -49,7 +49,7 @@ jobs:
 | `nightly` | `false` | Publish a preview prerelease of pushes that create no release. |
 | `publish` | `true` | Publish the release after the builds. Set to `false` to add files to the draft from later jobs and publish it yourself. |
 | `runs-on` | `ubuntu-latest` | Runner label for every job except the MyGo matrix; set each matrix row's `os` in `mygo-matrix`. |
-| `setup` | `go` | `go` sets up Go from `go.mod`; `mise` runs `jdx/mise-action` with the project's `mise.toml`. |
+| `setup` | `go` | `go` reads `go.mod`. `mise` installs the tools in `mise.toml`. For GoReleaser, `bun` and `node` set up the runtime from `package.json`. |
 | `version-files` |  | Newline-separated files whose `x-release-please-version` lines get the preview version, such as a Go version constant. `mygo.json` is handled for MyGo. |
 | `sentry-dsn-var` |  | Go variable that MyGo builds link to the `SENTRY_DSN` secret, such as `example.com/app/internal/errreport.dsn`. GoReleaser builds read `SENTRY_DSN` from the environment instead. |
 | `mygo-matrix` | macOS, Windows and Linux, arm64 and amd64 | JSON list of `{name, os, platform}` build rows. |
@@ -57,6 +57,8 @@ jobs:
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
 | `homebrew-tap` |  | Tap repository, as `owner/homebrew-tap`, for the [Homebrew cask](#homebrew-casks-for-mygo-apps) of MyGo releases. |
+
+Release builds cache mise-managed tools, Go modules and build outputs, and the Bun executable. Commit `go.sum`, `bun.lock` (or `bun.lockb`), `package-lock.json` (or `npm-shrinkwrap.json`), and `Cargo.lock` at the repository root as applicable. Go uses `go.mod` and `go.sum` in its cache key. Bun and npm package caches and the Cargo registry archive cache use their respective lockfiles. Cargo caching applies to GoReleaser with `setup: mise`.
 
 ### Outputs
 
@@ -195,6 +197,110 @@ GoReleaser projects:
 
 - `.goreleaser.yaml` with `release.draft: true` and `release.use_existing_draft: true`. The workflow fails early without them. `release.mode: keep-existing` keeps release-please's notes.
 - `skip_upload: auto` on Homebrew, Scoop and similar publishers, so previews don't reach them.
+
+## Package a CLI for Linux, macOS, and Windows
+
+Set `packager: goreleaser` in the caller workflow. Use `setup` to select the tools installed on the runner. The `builds` section in `.goreleaser.yaml` selects the builder and target platforms. Each example below uses one runner to build for all targets.
+
+Start with the following `.goreleaser.yaml` and append a `builds` section from below. This produces `.tar.gz` archives for Linux and macOS, `.zip` archives for Windows, and a checksum file.
+
+```yaml
+version: 2
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
+```
+
+For the root release-please package, use `"release-type": "node"` for Bun or Node.js, and `"release-type": "rust"` for Rust. Keep the draft and tag settings from the [Go CLI example](e2e/go-cli/release-please-config.json).
+
+### Bun
+
+Set `setup: bun` and pin Bun in `package.json` with `"packageManager": "bun@1.4.0"`. If your CLI has dependencies, add `bun install --frozen-lockfile` to GoReleaser's top-level `before.hooks`. The Bun builder requires GoReleaser 2.6 or newer.
+
+```yaml
+builds:
+  - builder: bun
+    main: ./src/cli.ts
+    targets:
+      [
+        linux-x64-baseline,
+        linux-arm64,
+        darwin-x64,
+        darwin-arm64,
+        windows-x64-baseline,
+      ]
+```
+
+See the [GoReleaser Bun builder](https://goreleaser.com/customization/builds/builders/bun/) for target names and build options.
+
+### Node.js
+
+Set `setup: node`. The single executable application (SEA) builder requires GoReleaser 2.16 or newer and Node.js 25.5.0 or newer. Pin `engines.node` in `package.json` to the version you want to ship. GoReleaser uses its embedded release index to download that version for each target. For example, GoReleaser 2.20.3 supports Node.js `26.13.1`. If GoReleaser reports `no embedded entry`, update `goreleaser-version` to a release that includes your Node.js version. Configure your build script to emit the SEA entry point under `build/`. GoReleaser uses `dist/` for its own output.
+
+```yaml
+before:
+  hooks:
+    - npm ci
+    - npm run build
+
+builds:
+  - builder: node
+    main: build/cli.cjs
+    targets:
+      [linux-x64, linux-arm64, darwin-x64, darwin-arm64, win-x64, win-arm64]
+```
+
+See the [GoReleaser Node.js builder](https://goreleaser.com/customization/builds/builders/node/) for SEA settings.
+
+### Rust
+
+Set `setup: mise` and `runs-on: macos-latest` so the runner provides the macOS SDK. Install Rust and Zig through `mise.toml`. The example uses `cargo-zigbuild` for Linux and macOS and MinGW-w64 for Windows. GoReleaser requires version 2.5 or newer for Rust and adds the configured Rust targets through `rustup`.
+
+```toml
+# mise.toml
+[tools]
+rust = "1.100.1"
+zig = "0.17.1"
+```
+
+```yaml
+before:
+  hooks:
+    - cargo install --locked --version 0.23.4 cargo-zigbuild
+    - brew install mingw-w64
+
+builds:
+  - id: rust-unix
+    builder: rust
+    binary: my-cli # Match the Cargo binary name.
+    targets:
+      - x86_64-unknown-linux-gnu
+      - aarch64-unknown-linux-gnu
+      - x86_64-apple-darwin
+      - aarch64-apple-darwin
+  - id: rust-windows
+    builder: rust
+    binary: my-cli
+    command: build
+    targets: [x86_64-pc-windows-gnu]
+    env:
+      - CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+```
+
+See the [GoReleaser Rust builder](https://goreleaser.com/customization/builds/builders/rust/) for Cargo workspace settings. Crates with native dependencies may need target-specific headers and libraries.
+
+With your project's toolchain installed, run `goreleaser release --snapshot --clean` locally to build and inspect the archives without publishing them.
 
 ## Example: a MyGo app with a bundled CLI
 
