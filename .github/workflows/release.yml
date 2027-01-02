@@ -61,6 +61,11 @@ on:
         description: GoReleaser version for goreleaser/goreleaser-action.
         type: string
         default: "~> v2"
+      apt-packages:
+        description: >-
+          Whitespace-separated apt packages installed before GoReleaser runs. Needs a Debian or Ubuntu runner.
+        type: string
+        default: ""
       ghcr:
         description: >-
           GoReleaser only: log in to ghcr.io before GoReleaser runs, to push images. The calling job must grant packages: write.
@@ -281,6 +286,17 @@ jobs:
           command: check
           packager: goreleaser
           tag: ${{ needs.plan.outputs.tag }}
+      - name: Install apt packages
+        if: inputs.apt-packages != ''
+        shell: bash
+        env:
+          APT_PACKAGES: ${{ inputs.apt-packages }}
+        # Unquoted to split on spaces and newlines; set -f stops globbing.
+        run: |
+          set -f
+          sudo apt-get update
+          # shellcheck disable=SC2086
+          sudo apt-get install -y -- $APT_PACKAGES
       # Release caching relies on GitHub's trigger-based cache access defaults.
       - if: inputs.setup == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0 # zizmor: ignore[cache-poisoning]

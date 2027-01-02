@@ -56,6 +56,7 @@ jobs:
 | `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
+| `apt-packages` |  | Whitespace-separated apt packages installed before GoReleaser runs, such as `gcc-aarch64-linux-gnu g++-aarch64-linux-gnu` for CGO cross compilation. GoReleaser only; needs a Debian or Ubuntu runner. |
 | `ghcr` | `false` | GoReleaser only: log in to `ghcr.io` to [push images](#push-images-to-ghcr-with-goreleaser). Requires `packages: write`. |
 | `homebrew-tap` |  | Tap repository, as `owner/homebrew-tap`, for the [Homebrew cask](#homebrew-casks-for-mygo-apps) of MyGo releases. |
 
