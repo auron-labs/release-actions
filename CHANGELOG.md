@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.0](https://github.com/auron-labs/release-actions/compare/v1.6.0...v1.7.0) (2027-01-02)
+
+
+### Features
+
+* add apt-packages input for goreleaser ([2a1e3bd](https://github.com/auron-labs/release-actions/commit/2a1e3bde042f4ae7aacb0e774cabdfc180d01f49))
+* **release:** add opt-in GHCR login for GoReleaser callers ([90ee1e2](https://github.com/auron-labs/release-actions/commit/90ee1e25aaf93012c0c6123ac5ac7b6af28bca5b))
+
 ## [1.6.0](https://github.com/auron-labs/release-actions/compare/v1.5.0...v1.6.0) (2026-12-13)
 
 
