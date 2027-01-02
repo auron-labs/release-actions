@@ -10,6 +10,8 @@ interface WorkflowStep {
   if?: string;
   shell?: string;
   run?: string;
+  uses?: string;
+  env?: Record<string, string>;
   with?: { token?: string };
 }
 
@@ -208,5 +210,67 @@ describe("runner selection", () => {
     ]);
 
     expect(runners.filter(([, r]) => r === "ubuntu-latest")).toEqual([]);
+  });
+});
+
+describe("apt packages", () => {
+  const steps = workflow.jobs.goreleaser?.steps ?? [];
+
+  const installIndex = steps.findIndex(
+    (step) => step.name === "Install apt packages"
+  );
+
+  const installStep = steps[installIndex];
+
+  // A stub sudo prints each argument of each call instead of running it.
+  const runInstall = (packages: string) =>
+    spawnSync(
+      "bash",
+      [
+        "-eo",
+        "pipefail",
+        "-c",
+        `sudo() { printf '[%s]' "$@"; echo; }\n${installStep?.run ?? ""}`,
+      ],
+      { encoding: "utf-8", env: { APT_PACKAGES: packages } }
+    );
+
+  it("accepts an optional string input that defaults to no packages", () => {
+    expect(call.inputs["apt-packages"]).toEqual(
+      expect.objectContaining({ type: "string", default: "" })
+    );
+  });
+
+  it("installs only when packages are given, before GoReleaser runs", () => {
+    const goreleaserIndex = steps.findIndex((step) =>
+      step.uses?.startsWith("goreleaser/goreleaser-action@")
+    );
+
+    expect(installStep?.if).toBe("inputs.apt-packages != ''");
+    expect(installIndex).toBeGreaterThanOrEqual(0);
+    expect(installIndex).toBeLessThan(goreleaserIndex);
+  });
+
+  it("passes the input through the environment, not into the script", () => {
+    expect(installStep?.shell).toBe("bash");
+    expect(installStep?.env).toEqual({
+      APT_PACKAGES: `\${{ inputs.apt-packages }}`,
+    });
+    expect(installStep?.run).not.toContain("${{");
+  });
+
+  it("passes space- or newline-separated packages as separate arguments", () => {
+    for (const packages of ["gcc-a g++-b", "gcc-a\ng++-b\n"]) {
+      const result = runInstall(packages);
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(
+        "[apt-get][update]\n[apt-get][install][-y][--][gcc-a][g++-b]\n"
+      );
+    }
+  });
+
+  it("does not expand globs in package names", () => {
+    expect(runInstall("*").stdout).toContain("[--][*]\n");
   });
 });

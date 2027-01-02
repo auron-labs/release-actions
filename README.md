@@ -56,6 +56,7 @@ jobs:
 | `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
+| `apt-packages` |  | Whitespace-separated apt packages installed before GoReleaser runs, such as `gcc-aarch64-linux-gnu g++-aarch64-linux-gnu` for CGO cross compilation. GoReleaser only; needs a Debian or Ubuntu runner. |
 | `homebrew-tap` |  | Tap repository, as `owner/homebrew-tap`, for the [Homebrew cask](#homebrew-casks-for-mygo-apps) of MyGo releases. |
 
 Release builds cache mise-managed tools, Go modules and build outputs, and the Bun executable. Commit `go.sum`, `bun.lock` (or `bun.lockb`), `package-lock.json` (or `npm-shrinkwrap.json`), and `Cargo.lock` at the repository root as applicable. Go uses `go.mod` and `go.sum` in its cache key. Bun and npm package caches and the Cargo registry archive cache use their respective lockfiles. Cargo caching applies to GoReleaser with `setup: mise`.
