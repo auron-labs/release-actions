@@ -61,6 +61,11 @@ on:
         description: GoReleaser version for goreleaser/goreleaser-action.
         type: string
         default: "~> v2"
+      ghcr:
+        description: >-
+          GoReleaser only: log in to ghcr.io before GoReleaser runs, to push images. The calling job must grant packages: write.
+        type: boolean
+        default: false
       homebrew-tap:
         description: Tap repository, as owner/homebrew-tap, that gets the Homebrew cask of each published mygo release.
         type: string
@@ -91,8 +96,6 @@ on:
       preview:
         description: true when the release is a preview.
         value: ${{ jobs.plan.outputs.preview }}
-
-permissions: {}
 
 concurrency:
   group: release-${{ github.repository }}
@@ -249,8 +252,10 @@ jobs:
     needs: plan
     if: inputs.packager == 'goreleaser' && needs.plan.outputs.tag != ''
     runs-on: ${{ inputs.runs-on }}
-    permissions:
-      contents: write
+    # No permissions here or at the workflow level, so this job gets what the
+    # caller grants, including packages: write for ghcr. Don't add a block that
+    # requests it: GitHub rejects a caller that doesn't grant it at startup, even
+    # if the job would be skipped. Every other job must declare its own.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -309,6 +314,13 @@ jobs:
           node-version-file: package.json
           cache: ${{ hashFiles('package-lock.json', 'npm-shrinkwrap.json') != '' && 'npm' || '' }}
           package-manager-cache: false
+      # Last before GoReleaser, so the toolchain setup runs without the login.
+      - if: inputs.ghcr
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: ${{ inputs.goreleaser-version }}

@@ -56,6 +56,7 @@ jobs:
 | `mygo-before-build` |  | Command run once before MyGo builds. When set, `mygo.json`'s `buildCommand` is skipped. |
 | `mygo-before-platform` |  | Command run for each target with `GOOS`, `GOARCH` and `GOEXE` set, for resources that must match the target. |
 | `goreleaser-version` | `~> v2` | GoReleaser version. |
+| `ghcr` | `false` | GoReleaser only: log in to `ghcr.io` to [push images](#push-images-to-ghcr-with-goreleaser). Requires `packages: write`. |
 | `homebrew-tap` |  | Tap repository, as `owner/homebrew-tap`, for the [Homebrew cask](#homebrew-casks-for-mygo-apps) of MyGo releases. |
 
 Release builds cache mise-managed tools, Go modules and build outputs, and the Bun executable. Commit `go.sum`, `bun.lock` (or `bun.lockb`), `package-lock.json` (or `npm-shrinkwrap.json`), and `Cargo.lock` at the repository root as applicable. Go uses `go.mod` and `go.sum` in its cache key. Bun and npm package caches and the Cargo registry archive cache use their respective lockfiles. Cargo caching applies to GoReleaser with `setup: mise`.
@@ -301,6 +302,28 @@ builds:
 See the [GoReleaser Rust builder](https://goreleaser.com/customization/builds/builders/rust/) for Cargo workspace settings. Crates with native dependencies may need target-specific headers and libraries.
 
 With your project's toolchain installed, run `goreleaser release --snapshot --clean` locally to build and inspect the archives without publishing them.
+
+## Push images to GHCR with GoReleaser
+
+With `ghcr: true`, the workflow logs in to `ghcr.io` with `GITHUB_TOKEN` before GoReleaser runs, so GoReleaser can push the images and manifests in `.goreleaser.yaml`. Grant the calling job `packages: write` too:
+
+```yaml
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  packages: write
+with:
+  packager: goreleaser
+  ghcr: true
+```
+
+Callers that don't use `ghcr` need no change.
+
+- The GoReleaser job, including your project's build hooks, runs with every permission the calling job grants. Grant only those listed above.
+- If the GHCR package already exists, give the repository write access to it: in the package's settings, under **Manage Actions access**.
+- GoReleaser pushes images **before** the GitHub release is published, including for `nightly` previews, and a failed run doesn't remove them. To leave a moving tag such as `latest` on stable releases, put it in its own `docker_manifests` entry with [`skip_push: auto`](https://goreleaser.com/customization/package/docker_manifest/), which skips versions with a prerelease suffix. `dockers_v2` has no `skip_push`; use a tag such as `'{{ if not .Prerelease }}latest{{ end }}'`, as empty tags are ignored.
+- The workflow sets up neither QEMU nor a Buildx builder, so a Dockerfile can't `RUN` commands for an architecture other than the runner's.
 
 ## Example: a MyGo app with a bundled CLI
 
