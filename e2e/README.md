@@ -30,4 +30,12 @@ For `mygo-app`, also:
 - A release: push a `feat:` commit, merge the release pull request, and check that release-please's draft was published with the files, and is the latest release.
 - No drafts left behind.
 
+## Check permissions and GHCR
+
+The GoReleaser job inherits the caller's token permissions, which only a run on GitHub can confirm. After changing permissions or the `ghcr` input, run these with each caller's `uses:` on the branch under test:
+
+- `go-cli` as it is, without `packages: write`: the run starts, the GHCR login is skipped, and the release publishes. Leave its workflow without that permission, as it covers existing callers.
+- `mygo-app` as it is: the run starts.
+- A copy of `go-cli` with `ghcr: true` and `packages: write`, whose `.goreleaser.yaml` has `dockers` for `linux/amd64` and `linux/arm64` and `docker_manifests`: the job's "Set up job" log shows `Packages: write`, and both images and the manifest reach GHCR.
+
 To test unreleased changes to the workflow, point a project's `uses:` at a branch of this repository. Its steps still run the action of the last release (see the workflow's header), so changes to `src/` need a release, or a prerelease tag, before these projects run them.

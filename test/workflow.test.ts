@@ -9,16 +9,22 @@ interface WorkflowStep {
   name?: string;
   if?: string;
   shell?: string;
-  run?: string;
   uses?: string;
+  run?: string;
   env?: Record<string, string>;
-  with?: { token?: string };
+  with?: {
+    token?: string;
+    registry?: string;
+    username?: string;
+    password?: string;
+  };
 }
 
 interface WorkflowJob {
   if?: string;
   "runs-on"?: string;
   env?: Record<string, string>;
+  permissions?: Record<string, string>;
   steps?: WorkflowStep[];
 }
 
@@ -30,6 +36,7 @@ interface Workflow {
       outputs: Record<string, { value?: string }>;
     };
   };
+  permissions?: Record<string, string>;
   jobs: Record<string, WorkflowJob>;
 }
 
@@ -272,5 +279,53 @@ describe("apt packages", () => {
 
   it("does not expand globs in package names", () => {
     expect(runInstall("*").stdout).toContain("[--][*]\n");
+  });
+});
+
+describe("GHCR push", () => {
+  const steps = workflow.jobs.goreleaser?.steps ?? [];
+
+  const loginIndex = steps.findIndex((step) =>
+    step.uses?.startsWith("docker/login-action@")
+  );
+
+  const goreleaserIndex = steps.findIndex((step) =>
+    step.uses?.startsWith("goreleaser/goreleaser-action@")
+  );
+
+  it("is opt-in through a boolean input", () => {
+    expect(call.inputs.ghcr).toEqual(
+      expect.objectContaining({ type: "boolean", default: false })
+    );
+  });
+
+  it("logs in to ghcr.io just before GoReleaser, only when asked to", () => {
+    expect(steps[loginIndex]?.if).toBe("inputs.ghcr");
+    expect(steps[loginIndex]?.with).toEqual({
+      registry: "ghcr.io",
+      username: `\${{ github.actor }}`,
+      password: `\${{ github.token }}`,
+    });
+    expect(loginIndex).toBe(goreleaserIndex - 1);
+  });
+
+  it("lets the GoReleaser job inherit the caller's permissions", () => {
+    expect(workflow).not.toHaveProperty("permissions");
+    expect(workflow.jobs.goreleaser).not.toHaveProperty("permissions");
+  });
+
+  // A called job that requests more than the caller grants fails the whole run
+  // at startup, and without a block a job would get everything the caller has.
+  it("keeps every other job on explicit permissions without packages", () => {
+    const others = Object.entries(workflow.jobs).filter(
+      ([name]) => name !== "goreleaser"
+    );
+
+    expect(others).not.toEqual([]);
+
+    for (const [name, job] of others) {
+      expect(job.permissions, name).toBeDefined();
+      expect(job.permissions, name).not.toHaveProperty("packages");
+    }
   });
 });
