@@ -21,7 +21,6 @@ local linters = new Mapping<String, Step> {
   ["oxfmt"] = (Builtins.oxfmt) {
     prefix = List("bun", "run", "--")
   }
-  ["pinact_update"] = Builtins.pinact_update
   ["pkl_format"] = Builtins.pkl_format
   ["sort_package_json"] = Builtins.sort_package_json
   ["tombi_format"] = Builtins.tombi_format
